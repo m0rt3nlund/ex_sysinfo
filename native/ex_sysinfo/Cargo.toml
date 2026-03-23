@@ -1,0 +1,14 @@
+[package]
+name = "ex_sysinfo"
+version = "0.1.0"
+authors = []
+edition = "2024"
+
+[lib]
+name = "ex_sysinfo"
+path = "src/lib.rs"
+crate-type = ["dylib"]
+
+[dependencies]
+rustler = "0.37.0"
+sysinfo = "0.38.4"
