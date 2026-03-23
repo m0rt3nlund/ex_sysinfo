@@ -27,6 +27,7 @@ defmodule ExSysinfo.MixProject do
     [
       {:rustler_precompiled, "~> 0.8"},
       {:rustler, "~> 0.37.0"},
+      {:typed_struct, "~> 0.2"},
       {:ex_doc, "~> 0.21.2", only: :dev, runtime: false}
     ]
   end

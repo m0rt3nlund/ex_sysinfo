@@ -11,5 +11,10 @@ defmodule ExSysinfo do
     base_url: "https://github.com/m0rt3nlund/ex_sysinfo/releases/download/v#{version}",
     version: version
 
-  def cpu_usage(), do: :erlang.nif_error(:nif_not_loaded)
+  def motherboard(), do: :erlang.nif_error(:nif_not_loaded)
+  def network(), do: :erlang.nif_error(:nif_not_loaded)
+  def disk(), do: :erlang.nif_error(:nif_not_loaded)
+  def memory(), do: :erlang.nif_error(:nif_not_loaded)
+  def cpu(), do: :erlang.nif_error(:nif_not_loaded)
+  def system(), do: :erlang.nif_error(:nif_not_loaded)
 end
