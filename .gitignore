@@ -23,6 +23,7 @@ erl_crash.dump
 ex_sysinfo-*.tar
 /.elixir_ls
 /priv/native/*.so
+/priv/native/*.dll
 /native/ex_sysinfo/Cargo.lock
 /native/ex_sysinfo/target
 /native/ex_sysinfo/.cargo

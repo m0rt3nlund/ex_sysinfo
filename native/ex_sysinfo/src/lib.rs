@@ -116,7 +116,7 @@ fn system<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
         id: 0,
         uptime: System::uptime(),
         hostname: System::host_name().unwrap_or_else(|| "<unknown>".to_owned()),
-        os: System::name(),
+        os: System::name().unwrap_or_else(|| "<unknown>".to_owned()),
         os_version: System::long_os_version().unwrap_or_else(|| "<unknown>".to_owned()),
         os_architechture: System::cpu_arch(),
     };
