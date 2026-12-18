@@ -3,3 +3,10 @@
 [tools]
 elixir = "1.20.5-otp-29"
 erlang = "29"
+
+# Run after the release workflow has published the NIFs of the version in mix.exs: the tag must be
+# on the commit that bumps @version, the workflow names the files after it (not after the tag).
+[tasks.checksum]
+description = "Download the released NIFs and write checksum-Elixir.ExSysinfo.exs"
+env = { RUSTLER_COMPILE_EXSYSINFO = "1" } # builds locally, the checksums don't exist yet
+run = "mix rustler_precompiled.download ExSysinfo --all --print --ignore-unavailable"
