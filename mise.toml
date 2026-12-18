@@ -1,0 +1,5 @@
+# The Erlang and Elixir of the apps that use ex_sysinfo (link, hub, shared, mcontrol...), change them together.
+
+[tools]
+elixir = "1.20.5-otp-29"
+erlang = "29"
