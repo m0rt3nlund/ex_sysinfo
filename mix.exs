@@ -45,6 +45,7 @@ defmodule ExSysinfo.MixProject do
         "native/ex_sysinfo/src",
         "native/ex_sysinfo/Cargo.toml",
         "native/ex_sysinfo/Cargo.lock",
+        "native/ex_sysinfo/.cargo",
         "checksum-*.exs",
         "mix.exs",
         "README*",

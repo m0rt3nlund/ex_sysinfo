@@ -13,6 +13,13 @@ crate-type = ["cdylib"]
 rustler = "0.37.0"
 sysinfo = "0.38.4"
 
+# The release workflow builds one NIF per version with `--features nif_version_X_Y`: these must match
+# `nif_versions` in lib/ex_sysinfo.ex. Locally (mix compile) the default one is built.
+[features]
+default = ["nif_version_2_15"]
+nif_version_2_15 = ["rustler/nif_version_2_15"]
+nif_version_2_16 = ["rustler/nif_version_2_16"]
+
 [profile.release]
 # Never `panic = "abort"`: rustler turns a panic into an Elixir exception, an abort takes the whole VM down.
 lto = true

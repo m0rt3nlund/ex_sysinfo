@@ -1,0 +1,3 @@
+# Let the cross build containers see which NIF version is being built
+[build.env]
+passthrough = ["RUSTLER_NIF_VERSION"]

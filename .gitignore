@@ -25,4 +25,3 @@ ex_sysinfo-*.tar
 /priv/native/*.so
 /priv/native/*.dll
 /native/ex_sysinfo/target
-/native/ex_sysinfo/.cargo
