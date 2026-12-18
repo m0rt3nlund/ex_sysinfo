@@ -12,7 +12,7 @@ defmodule ExSysinfo do
     otp_app: :ex_sysinfo,
     crate: "ex_sysinfo",
     force_build: System.get_env("RUSTLER_COMPILE_EXSYSINFO") in ["1", "true"],
-    base_url: "https://github.com/m0rt3nlund/ex_sysinfo/releases/download/v#{version}",
+    base_url: "https://github.com/m0rt3nlund/ex_sysinfo/releases/download/nif-v#{version}",
     nif_versions: ["2.15", "2.16"],
     version: version
 
