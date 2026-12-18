@@ -1,6 +1,11 @@
-use rustler::Encoder;
-use rustler::{Env, NifResult, NifStruct, Term};
-use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, Motherboard, Networks, RefreshKind, System};
+use std::sync::Mutex;
+
+use rustler::{NifStruct, Resource, ResourceArc};
+use sysinfo::{
+    CpuRefreshKind, Disks, MemoryRefreshKind, Motherboard, Networks, RefreshKind, System,
+};
+
+const UNKNOWN: &str = "<unknown>";
 
 #[derive(NifStruct)]
 #[module = "ExSysinfo.Network"]
@@ -60,114 +65,129 @@ pub struct ExSystem {
     os_architechture: String,
 }
 
-rustler::atoms! {
-    ok,
-    error,
+/// First CPU reading, kept between `cpu_sample_start/0` and `cpu_sample_finish/1` while the Elixir
+/// side waits (`Process.sleep/1`) for the usage to be measurable. The BEAM owns it: the GC frees
+/// it with the last reference, also when the caller dies between the two calls.
+pub struct CpuSampler(Mutex<System>);
+
+#[rustler::resource_impl]
+impl Resource for CpuSampler {}
+
+mod atoms {
+    rustler::atoms! {
+        unavailable,
+    }
 }
 
 rustler::init!("Elixir.ExSysinfo");
 
+fn or_unknown(value: Option<String>) -> String {
+    value.unwrap_or_else(|| UNKNOWN.to_owned())
+}
+
+// Everything below reads the OS (files, syscalls, WMI...) and may block: none of it may run on a
+// normal scheduler. It waits rather than computes, so the dirty IO schedulers, not the dirty CPU ones.
+
 #[rustler::nif(schedule = "DirtyIo")]
-fn network<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
-    let mut network_list = Vec::new();
-    let networks = Networks::new_with_refreshed_list();
-    for (interface_name, network) in &networks {
-        let mut addresses = Vec::new();
-
-        for ip_network in network.ip_networks() {
-            addresses.push(ip_network.addr.to_string())
-        }
-
-        let network_information = ExNetwork {
+fn network() -> Vec<ExNetwork> {
+    Networks::new_with_refreshed_list()
+        .iter()
+        .map(|(interface_name, network)| ExNetwork {
             id: 0,
             name: interface_name.to_owned(),
             mac: network.mac_address().to_string(),
-            addresses: addresses,
-        };
-
-        network_list.push(network_information);
-    }
-
-    Ok(network_list.encode(env))
+            addresses: network
+                .ip_networks()
+                .iter()
+                .map(|ip_network| ip_network.addr.to_string())
+                .collect(),
+        })
+        .collect()
 }
 
 #[rustler::nif(schedule = "DirtyIo")]
-fn disk<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
-    let mut disk_list = Vec::new();
-    let disks = Disks::new_with_refreshed_list();
-    for disk in disks.list() {
-        let disk_information = ExDisk {
+fn disk() -> Vec<ExDisk> {
+    Disks::new_with_refreshed_list()
+        .list()
+        .iter()
+        .map(|disk| ExDisk {
             id: 0,
             name: disk.name().to_string_lossy().into_owned(),
             mount_point: disk.mount_point().to_string_lossy().into_owned(),
             capacity: disk.total_space(),
             available: disk.available_space(),
-        };
-
-        disk_list.push(disk_information);
-    }
-
-    Ok(disk_list.encode(env))
+        })
+        .collect()
 }
 
 #[rustler::nif(schedule = "DirtyIo")]
-fn system<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
-    let os = ExSystem {
+fn system() -> ExSystem {
+    ExSystem {
         id: 0,
         uptime: System::uptime(),
-        hostname: System::host_name().unwrap_or_else(|| "<unknown>".to_owned()),
-        os: System::name().unwrap_or_else(|| "<unknown>".to_owned()),
-        os_version: System::long_os_version().unwrap_or_else(|| "<unknown>".to_owned()),
+        hostname: or_unknown(System::host_name()),
+        os: or_unknown(System::name()),
+        os_version: or_unknown(System::long_os_version()),
         os_architechture: System::cpu_arch(),
-    };
-
-    Ok(os.encode(env))
-}
-
-#[rustler::nif(schedule = "DirtyIo")]
-fn motherboard<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
-    if let Some(m) = Motherboard::new() {
-        let motherboard = ExMotherboard {
-            id: 0,
-            name: m.name().unwrap_or_else(|| "<unknown>".to_owned()),
-            serial: m.serial_number().unwrap_or_else(|| "<unknown>".to_owned()),
-            vendor_name: m.vendor_name().unwrap_or_else(|| "<unknown>".to_owned()),
-            version: m.version().unwrap_or_else(|| "<unknown>".to_owned()),
-            tag: m.asset_tag().unwrap_or_else(|| "<unknown>".to_owned()),
-        };
-        Ok(motherboard.encode(env))
-    } else {
-        Err(rustler::Error::Term(Box::new(
-            "Unable to retrive information about motherboard",
-        )))
     }
 }
 
-#[rustler::nif(schedule = "DirtyCpu")]
-fn memory<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
+/// `{:error, :unavailable}` when the motherboard can't be read (VMs, containers, no permission).
+#[rustler::nif(schedule = "DirtyIo")]
+fn motherboard() -> Result<ExMotherboard, rustler::Error> {
+    let m = Motherboard::new().ok_or(rustler::Error::Term(Box::new(atoms::unavailable())))?;
+
+    Ok(ExMotherboard {
+        id: 0,
+        name: or_unknown(m.name()),
+        serial: or_unknown(m.serial_number()),
+        vendor_name: or_unknown(m.vendor_name()),
+        version: or_unknown(m.version()),
+        tag: or_unknown(m.asset_tag()),
+    })
+}
+
+#[rustler::nif(schedule = "DirtyIo")]
+fn memory() -> ExMemory {
     // Only the memory: `new_all` reads every process of the system as well
-    let s = System::new_with_specifics(RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()));
-    let memory = ExMemory {
+    let s = System::new_with_specifics(
+        RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()),
+    );
+
+    ExMemory {
         id: 0,
         free: s.free_memory(),
         total: s.total_memory(),
         available: s.available_memory(),
-    };
-    Ok(memory.encode(env))
+    }
 }
 
-// Waits for the CPU usage to be measured (`MINIMUM_CPU_UPDATE_INTERVAL`, 200 ms): on a normal scheduler that would hold it, and every
-// process that runs on it, for as long. All of these run on the dirty schedulers, they read the system and take their time.
-#[rustler::nif(schedule = "DirtyCpu")]
-fn cpu<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
-    let mut s =
+/// How long to wait between `cpu_sample_start/0` and `cpu_sample_finish/1`, in milliseconds.
+/// Only reads a constant, so it stays on the normal scheduler.
+#[rustler::nif]
+fn cpu_update_interval_ms() -> u64 {
+    sysinfo::MINIMUM_CPU_UPDATE_INTERVAL.as_millis() as u64
+}
+
+// CPU usage is the difference between two readings. Sleeping between them in here would hold a
+// scheduler thread for the whole interval: the wait is done in Elixir instead, which holds nothing.
+#[rustler::nif(schedule = "DirtyIo")]
+fn cpu_sample_start() -> ResourceArc<CpuSampler> {
+    let s =
         System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::everything()));
-    std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+
+    ResourceArc::new(CpuSampler(Mutex::new(s)))
+}
+
+#[rustler::nif(schedule = "DirtyIo")]
+fn cpu_sample_finish(sampler: ResourceArc<CpuSampler>) -> ExCPU {
+    // A panic while it was held (caught by rustler) leaves the readings as they were: still usable
+    let mut s = sampler.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     s.refresh_cpu_usage();
-    let motherboard = ExCPU {
+
+    ExCPU {
         id: 0,
         count: s.cpus().len(),
         usage: s.global_cpu_usage(),
-    };
-    Ok(motherboard.encode(env))
+    }
 }

@@ -7,8 +7,13 @@ edition = "2024"
 [lib]
 name = "ex_sysinfo"
 path = "src/lib.rs"
-crate-type = ["dylib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 rustler = "0.37.0"
 sysinfo = "0.38.4"
+
+[profile.release]
+# Never `panic = "abort"`: rustler turns a panic into an Elixir exception, an abort takes the whole VM down.
+lto = true
+codegen-units = 1

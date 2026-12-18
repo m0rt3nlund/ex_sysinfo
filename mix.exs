@@ -26,7 +26,7 @@ defmodule ExSysinfo.MixProject do
   defp deps do
     [
       {:rustler_precompiled, "~> 0.8"},
-      {:rustler, "~> 0.37.0"},
+      {:rustler, "~> 0.37.0", optional: true},
       {:typed_struct, "~> 0.2"},
       {:ex_doc, "~> 0.21.2", only: :dev, runtime: false}
     ]
@@ -34,13 +34,22 @@ defmodule ExSysinfo.MixProject do
 
   defp description do
     """
-    Library for playing remote audio files
+    System information (CPU, memory, disks, network, motherboard, OS) through a Rust NIF.
     """
   end
 
   defp package do
     [
-      files: ["lib", "mix.exs", "README*", "LICENSE*"],
+      files: [
+        "lib",
+        "native/ex_sysinfo/src",
+        "native/ex_sysinfo/Cargo.toml",
+        "native/ex_sysinfo/Cargo.lock",
+        "checksum-*.exs",
+        "mix.exs",
+        "README*",
+        "LICENSE*"
+      ],
       maintainers: ["Morten Lund"],
       links: %{"GitHub" => "https://github.com/m0rt3nlund/ex_sysinfo"}
     ]
