@@ -1,6 +1,6 @@
 use rustler::Encoder;
 use rustler::{Env, NifResult, NifStruct, Term};
-use sysinfo::{CpuRefreshKind, Disks, Motherboard, Networks, RefreshKind, System};
+use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, Motherboard, Networks, RefreshKind, System};
 
 #[derive(NifStruct)]
 #[module = "ExSysinfo.Network"]
@@ -67,7 +67,7 @@ rustler::atoms! {
 
 rustler::init!("Elixir.ExSysinfo");
 
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyIo")]
 fn network<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     let mut network_list = Vec::new();
     let networks = Networks::new_with_refreshed_list();
@@ -91,7 +91,7 @@ fn network<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     Ok(network_list.encode(env))
 }
 
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyIo")]
 fn disk<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     let mut disk_list = Vec::new();
     let disks = Disks::new_with_refreshed_list();
@@ -110,7 +110,7 @@ fn disk<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     Ok(disk_list.encode(env))
 }
 
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyIo")]
 fn system<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     let os = ExSystem {
         id: 0,
@@ -124,7 +124,7 @@ fn system<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     Ok(os.encode(env))
 }
 
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyIo")]
 fn motherboard<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     if let Some(m) = Motherboard::new() {
         let motherboard = ExMotherboard {
@@ -143,9 +143,10 @@ fn motherboard<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     }
 }
 
-#[rustler::nif]
+#[rustler::nif(schedule = "DirtyCpu")]
 fn memory<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
-    let s = System::new_all();
+    // Only the memory: `new_all` reads every process of the system as well
+    let s = System::new_with_specifics(RefreshKind::nothing().with_memory(MemoryRefreshKind::everything()));
     let memory = ExMemory {
         id: 0,
         free: s.free_memory(),
@@ -155,7 +156,9 @@ fn memory<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     Ok(memory.encode(env))
 }
 
-#[rustler::nif]
+// Waits for the CPU usage to be measured (`MINIMUM_CPU_UPDATE_INTERVAL`, 200 ms): on a normal scheduler that would hold it, and every
+// process that runs on it, for as long. All of these run on the dirty schedulers, they read the system and take their time.
+#[rustler::nif(schedule = "DirtyCpu")]
 fn cpu<'a>(env: Env<'a>) -> NifResult<Term<'a>> {
     let mut s =
         System::new_with_specifics(RefreshKind::nothing().with_cpu(CpuRefreshKind::everything()));
